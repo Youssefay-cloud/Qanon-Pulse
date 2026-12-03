@@ -9,4 +9,4 @@ WORKDIR /home/airflow/project
 # A separate virtual environment for OUR scripts, built from your lock file
 ENV UV_PROJECT_ENVIRONMENT=/home/airflow/pipeline-venv
 COPY --chown=airflow pyproject.toml uv.lock .python-version ./
-RUN uv sync --locked --no-install-project --no-dev
+RUN uv sync --locked --no-install-project --no-dev 
