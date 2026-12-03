@@ -8,7 +8,8 @@ wheels/
 .pytest_cache/
 .ipynb_checkpoints/
 *.db
-
+.vscode/
+opencode.json
 # Virtual environments
 .venv
 
