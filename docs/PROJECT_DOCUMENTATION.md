@@ -7,7 +7,7 @@
 | **Project type** | Graduation project — Data Engineering / Data Warehousing |
 | **Domain** | Egyptian legislation (Arabic) |
 | **Primary source** | [manshurat.org](https://manshurat.org) — open-access Arabic legal database |
-| **Stack** | PostgreSQL · dbt · Apache Airflow · Streamlit · Docker · Azure |
+| **Stack** | PostgreSQL · dbt · Apache Airflow · Streamlit · Docker |
 | **Document version** | 1.0 |
 | **Last updated** | 22 November 2026 |
 
@@ -356,7 +356,7 @@ The repository today implements a simplified version of this design. This table 
 | Amendment graph | — | `bridge_document_relation` |
 | Serving | One Streamlit page reading `metrics.csv` | Four pages reading `marts` |
 | Tests | A few Arabic text tests | dbt tests + pytest |
-| Deployment | Azure Container Apps + Flexible Server | Same, plus dbt in the image |
+| Deployment | Local Docker Compose | Same, plus dbt in the image |
 
 ### 7.5 Component diagram
 
@@ -727,8 +727,7 @@ Measured on the base Competition Law with Tesseract 5.4 (`ara`, 300 dpi):
 1. **Preprocess** — 400–600 dpi, grayscale, autocontrast, binarisation, deskew.
 2. **Better traineddata** — `tessdata_best` for Arabic instead of `tessdata_fast`.
 3. **Targeted post-correction** — a small, auditable confusion table for header tokens only (`المسادة → المادة`), never for body text.
-4. **Stronger engine** — Azure AI Document Intelligence (Arabic `prebuilt-read`, per-word confidence) as a fallback; the Azure CLI and credit are already available.
-5. **Human verification** — acceptable here because the operation list is small (~20 operations), not thousands of pages.
+4. **Human verification** — acceptable here because the operation list is small (~20 operations), not thousands of pages.
 
 The honest position for the report: *OCR is a probabilistic stage; the warehouse records confidence and never pretends extraction is perfect.*
 
@@ -855,11 +854,8 @@ Every term is in `[0, 1]`, so the score is in `[0, 100]`. The weights live in on
 | DB access | SQLAlchemy, psycopg2 | 2.x / 2.9 | Connections | Existing codebase |
 | Dashboard | Streamlit + Plotly | 1.67 / 7.x | Serving | Fast, already used |
 | Containers | Docker Compose | v2.20+ | Local stack | Reproducible |
-| Registry | Azure Container Registry | Basic | Images | Student credit |
-| Hosting | Azure Container Apps | min 0 replicas | Dashboard | Scale to zero |
-| Database (cloud) | Azure Database for PostgreSQL | Flexible, B1ms | Cloud warehouse | Student credit |
 
-**Cost posture:** the database is the main cost; it is stopped when idle, and the dashboard serves a CSV snapshot so it keeps working while the database is off.
+**Local posture:** the stack runs on one laptop. The dashboard serves a CSV snapshot, so it needs no database credentials and keeps working when the database is stopped.
 
 ---
 
@@ -929,15 +925,14 @@ Qanun Pulse/
 
 - Docker with Compose v2.20+
 - Python 3.13 and `uv` (for tests and dbt)
-- Azure CLI (only for the cloud edition)
 
 ### 16.2 Local, current pipeline
 
 ```bash
 git clone https://github.com/Youssefay-cloud/Qanon-Pulse.git
 cd Qanon-Pulse
-cp .env.example .env.local        # then edit the values
-docker compose --env-file .env.local up -d --build
+cp .env.example .env        # then edit the values
+docker compose up -d --build
 ```
 
 | Service | URL |
@@ -971,7 +966,7 @@ uv run pytest
 
 ```bash
 docker compose down -v            # drop volumes
-docker compose --env-file .env.local up -d --build
+docker compose up -d --build
 # trigger DAG → dbt build → dashboard refresh
 ```
 
@@ -1102,24 +1097,9 @@ acquire → extract → repair → segment → assess
 
 ### 20.1 Local edition
 
-Docker Compose: Postgres, pgAdmin, Airflow, dashboard. Profiles (`local`, `manual`) keep optional services out of the default run.
+Docker Compose: Postgres, pgAdmin, Airflow, dashboard. The `manual` profile keeps one-off ingestion and transform services out of the default run.
 
-### 20.2 Cloud edition
-
-| Component | Service | Notes |
-|---|---|---|
-| Dashboard | Azure Container Apps | `min-replicas 0` → scale to zero |
-| Image registry | Azure Container Registry (Basic) | Dashboard image with baked CSV |
-| Warehouse | Azure Database for PostgreSQL (Flexible, B1ms) | Main cost; stopped when idle |
-
-Same code, same containers; only `DATABASE_URL` and `COMPOSE_PROFILES` change. The full CLI procedure is in the root `README.md`.
-
-### 20.3 Cost control
-
-- Stop the database when idle: `az postgres flexible-server stop …`
-- Dashboard scales to zero.
-- A $20 monthly budget with an 80 % alert.
-- Delete the resource group when grading is finished.
+The database is local, and the dashboard reads the exported CSV snapshot.
 
 ---
 
@@ -1133,7 +1113,6 @@ Same code, same containers; only `DATABASE_URL` and `COMPOSE_PROFILES` change. T
 | Duplicate documents | Double counting | Hash + natural-key dedup, alias seed |
 | Effective-date ambiguity | Wrong version ordering | Record order explicitly; flag same-day amendments |
 | Scope creep | Unfinished project | MVP boundaries in §4.4; walking skeleton first |
-| Azure cost | Credit exhaustion | Stop database, scale to zero, budget alert |
 | Single maintainer | Bus factor | Documentation, seeds, and runbook in the repo |
 
 ---
@@ -1156,7 +1135,6 @@ Same code, same containers; only `DATABASE_URL` and `COMPOSE_PROFILES` change. T
 |---|---|
 | Dashboard pages 3–4 | dbt tests |
 | GitHub Actions | The article-level diff |
-| Cloud deployment | Quality flags |
 | Term-density metrics | The amendment seed |
 
 ---
