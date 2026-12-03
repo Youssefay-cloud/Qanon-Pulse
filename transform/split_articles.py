@@ -2,6 +2,7 @@ import re
 import pandas as pd
 from transform.io import read_table, write_table
 from transform.arabic_text import normalize
+from transform.article_numbers import normalize_article_number
 
 # Matches standard Egyptian law article headers (e.g. مادة 1, المادة (1), المادة الأولى)
 ARTICLE_PATTERN = re.compile(
@@ -31,6 +32,7 @@ def split_law_into_articles(law_number: int, year: int, content: str) -> list[di
             "law_number": law_number,
             "year": year,
             "article_number": "1",
+            "article_number_norm": normalize_article_number("1"),
             "article_content": clean_text,
             "word_count": len(clean_text.split())
         }]
@@ -51,6 +53,7 @@ def split_law_into_articles(law_number: int, year: int, content: str) -> list[di
                 "law_number": law_number,
                 "year": year,
                 "article_number": article_num,
+                "article_number_norm": normalize_article_number(raw_num) if raw_num else str(i + 1),
                 "article_content": body_clean,
                 "word_count": len(body_clean.split())
             })
