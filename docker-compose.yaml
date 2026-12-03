@@ -1,6 +1,5 @@
 services:
   db:
-    profiles: ["local"]
     container_name: qanonpulse_db
     image: postgres:18
     restart: unless-stopped
@@ -21,7 +20,6 @@ services:
 
 
   pgadmin:
-    profiles: ["local"]
     image: dpage/pgadmin4:9
     container_name: qanonpulse_pgadmin
     restart: unless-stopped
@@ -103,7 +101,6 @@ services:
     depends_on:
       db:
         condition: service_healthy
-        required: false
 
 # Clean, default volumes
 volumes:
