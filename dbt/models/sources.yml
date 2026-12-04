@@ -6,3 +6,5 @@ sources:
     tables:
       - name: articles_normalized
       - name: raw_seed_records
+      - name: raw_document_versions
+      - name: raw_document_relations
