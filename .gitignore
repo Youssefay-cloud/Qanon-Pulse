@@ -10,6 +10,7 @@ wheels/
 *.db
 .vscode/
 opencode.json
+
 # Virtual environments
 .venv
 
@@ -17,3 +18,9 @@ opencode.json
 .env
 .env.local
 .ipynb_checkpoints/
+
+
+
+dbt/target/
+dbt/logs/
+dbt/.user.yml
