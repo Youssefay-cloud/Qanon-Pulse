@@ -53,3 +53,10 @@ load(pd.DataFrame(catalog["laws"]), "raw_law_catalog")
 # 3) sources catalog
 sources = json.loads((SEED_DIR / "legal_sources_catalog.json").read_text(encoding="utf-8-sig"))
 load(pd.DataFrame(sources["sources"]), "raw_sources")
+
+# 4) document version chains (SCD2 source): documents + relations
+chains = json.loads(
+    (SEED_DIR / "amendment_chains.json").read_text(encoding="utf-8-sig")
+)
+load(pd.DataFrame(chains["documents"]), "raw_document_versions")
+load(pd.DataFrame(chains["relations"]), "raw_document_relations")
