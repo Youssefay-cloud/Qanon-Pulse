@@ -62,6 +62,15 @@ select
         when next_effective_on is null then date '9999-12-31'
         else next_effective_on
     end as valid_to,
+    -- 'open' means "still in force"; 'unknown' means "a successor exists but
+    -- its effective date is not in the archive". Both have null valid_to,
+    -- but only 'open' may be treated as current by an as-of query.
+    case
+        when effective_on is null then 'unknown'
+        when next_effective_on is null and version_no < version_count then 'unknown'
+        when next_effective_on is null then 'open'
+        else 'known'
+    end as end_status,
     (version_no = version_count) as is_current,
     (version_no > 1) as is_amendment
 from numbered
