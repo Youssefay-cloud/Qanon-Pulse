@@ -98,6 +98,7 @@ services:
       - ./ingestion:/home/airflow/project/ingestion
       - ./data:/data
       - ./dashboard/data:/home/airflow/project/dashboard/data
+      - ./sql:/home/airflow/project/sql
     depends_on:
       db:
         condition: service_healthy
