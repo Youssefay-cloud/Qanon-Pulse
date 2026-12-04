@@ -5,6 +5,8 @@ from airflow.sdk import DAG
 
 PY = "/home/airflow/pipeline-venv/bin/python"
 PROJECT = "/home/airflow/project"
+DBT = "/home/airflow/pipeline-venv/bin/dbt"
+DBT_DIR = "/home/airflow/project/dbt"
 
 
 def transform_task(module: str) -> BashOperator:
@@ -40,7 +42,10 @@ with DAG(
 
     build_staging = BashOperator(
         task_id="build_staging",
-        bash_command=f"cd {PROJECT} && {PY} ingestion/build_staging.py",
+        bash_command=(
+            f"cd {PROJECT} && {DBT} run "
+            f"--project-dir {DBT_DIR} --profiles-dir {DBT_DIR}"
+        ),
     )
 
     metrics_structure = transform_task("metrics_structure")

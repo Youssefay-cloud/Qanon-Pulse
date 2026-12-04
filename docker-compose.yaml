@@ -92,6 +92,11 @@ services:
       AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "True"
       DATABASE_URL: ${DATABASE_URL}
       DATA_FILE_PATH: /data/reshaped_laws.json
+      DBT_HOST: db
+      DBT_PORT: "5432"
+      DBT_DBNAME: qanon_db
+      DBT_USER: ${POSTGRES_USER}
+      DBT_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - ./airflow/dags:/opt/airflow/dags
       - ./transform:/home/airflow/project/transform
@@ -99,6 +104,7 @@ services:
       - ./data:/data
       - ./dashboard/data:/home/airflow/project/dashboard/data
       - ./sql:/home/airflow/project/sql
+      - ./dbt:/home/airflow/project/dbt
     depends_on:
       db:
         condition: service_healthy

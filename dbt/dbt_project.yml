@@ -1,0 +1,13 @@
+name: qanun_pulse
+version: '1.0'
+config-version: 2
+profile: qanun_pulse
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+
+models:
+  qanun_pulse:
+    staging:
+      +schema: staging
+      +materialized: table

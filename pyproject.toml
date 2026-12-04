@@ -12,6 +12,7 @@ dependencies = [
     "pip>=26.2.2",
     "psycopg2-binary>=2.9.13",
     "sqlalchemy>=2.1.6",
+    "dbt-postgres>=1.10",
 ]
 
 [project.scripts]

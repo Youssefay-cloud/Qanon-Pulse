@@ -62,9 +62,6 @@ def split_law_into_articles(law_number: int, year: int, content: str) -> list[di
 
 def run():
     print("Reading raw 'articles' table from local database...")
-    # Staging views depend on this table; drop them before the rebuild.
-    execute_sql("create schema if not exists staging")
-    execute_sql("drop view if exists staging.articles_unified")
     raw_df = read_table("articles")
     
     # Exclude law 258 (known reversed OCR issue documented in summary)
