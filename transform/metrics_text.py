@@ -43,7 +43,7 @@ def compute_text_metrics(df_articles: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 def run():
-    print("Reading articles_normalized from database...")
+    print("Reading corpus from database...")
     df = read_corpus()
     
     print("Computing text and complexity metrics per law...")
