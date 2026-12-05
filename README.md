@@ -1,105 +1,192 @@
 # Qanun Pulse
 
-Qanun Pulse collects the text of Egyptian laws, cleans and normalizes the Arabic text, and computes simple, explainable metrics: how long articles are, how dense the sentences are, which laws change most, and which legal terms appear for the first time. Results are explored in an interactive Streamlit dashboard.
+Qanun Pulse is a local data warehouse for Egyptian legislation. Given a sample
+of the [Manshurat Qanuniya](https://manshurat.org) archive, it can answer:
 
-**Local-first.** This repository runs entirely on a laptop with Docker Compose. Hosted deployment is maintained separately.
+- **Which version of a law was in force on a given date?**
+- **Which documents do we know about — and which ones do we actually have text for?**
+- **Which documents amend or regulate which others?**
 
-## Architecture
+It runs entirely on one machine with Docker Compose: PostgreSQL, Airflow, dbt
+and Streamlit. No cloud services, no API keys.
 
-![Architecture](Archeticture.jpg)
+This is a graduation project, so the scope is deliberately narrow: it does a few
+things properly and says plainly what it does not do.
 
-| Layer | Purpose | Tables / files |
-|---|---|---|
-| Raw | Data exactly as collected | `laws`, `articles` |
-| Clean | Normalized Arabic text | `articles_normalized` |
-| Gold | Metrics ready for the dashboard | `metrics_structure`, `metrics_text`, `metrics_terms`, `dashboard/data/metrics.csv` |
-
-Pipeline (Airflow DAG `qanun_pulse_pipeline`):
-`ingest → split_articles → metrics_structure / metrics_text / metrics_terms → export_dashboard_data`
-
-Design choice: the dashboard reads `metrics.csv`, not the database. So it keeps working when the database is stopped, and it holds no database credentials. The database is used only by the pipeline.
-
-## Data Sources
-
-- **[Manshurat Qanuniya](https://manshurat.org)**: open-access Arabic legal database run by the Law and Society Research Unit at the American University in Cairo.
-
-## Metrics
-
-| # | Metric | What it answers |
-|---|---|---|
-| 1 | Structure tracker | How many articles and chapters does each version have, and how long is the average article? |
-| 2 | Legislative instability index | Which laws are amended most often and by how much text? |
-| 3 | Sentence length and density | Is legal language getting denser over time? |
-| 4 | New terminology log | Which legal terms appear for the first time in each amendment? |
-| 5 | Cross-domain comparison | How does the language of the Constitution compare with the Labor Law and the Penal Code at the same point in time? |
+> **At a glance:** 32 documents (24 with text) · 396 articles · 9 version
+> windows · 16 document relations · 32 pytest tests + 35 dbt tests.
 
 ## Requirements
 
-- Docker with Docker Compose v2.20 or newer
+- Docker Desktop with Compose v2
 - Git
-- Python 3.13 and uv (only for running the tests)
+- Python 3.13 and [uv](https://docs.astral.sh/uv/) — only for running the Python
+  tests on your machine
 
-```bash
-git clone https://github.com/Youssefay-cloud/Qanon-Pulse.git
-cd Qanon-Pulse
-```
+Python dependencies are pinned in `uv.lock` and installed by the container
+images. There is nothing to `pip install` by hand.
 
-## Settings files
+## Quick start
 
-Settings live in env files in the repo root. The real one contains passwords and is **not** committed (see `.gitignore`).
-
-| File | Purpose | In Git |
-|---|---|---|
-| `.env.example` | Template with placeholders | Yes |
-| `.env` | Local settings and secrets | No |
-
-`.env.example`:
-
-```env
-DATABASE_URL=postgresql+psycopg2://USER:PASSWORD@HOST:5432/qanon_db
-POSTGRES_USER=xxx
-POSTGRES_PASSWORD=xxx
-```
-
-Create your local settings file and fill in the values:
+**1. Configure.** Copy the example file and choose one username and password:
 
 ```bash
 cp .env.example .env
 ```
 
-## Run local
+```env
+DATABASE_URL=postgresql+psycopg2://root:yourpassword@db:5432/qanon_db
+POSTGRES_USER=root
+POSTGRES_PASSWORD=yourpassword
+```
 
-1. In `.env`, set a local user and password, and make `DATABASE_URL` point to the `db` container:
+Use the same credentials on all three lines. `db` is the Compose service name,
+not `localhost`. The dbt connection is derived from these values in
+`docker-compose.yaml`; you do not set it separately.
 
-   ```env
-   DATABASE_URL=postgresql+psycopg2://USER:PASSWORD@db:5432/qanon_db
-   POSTGRES_USER=USER
-   POSTGRES_PASSWORD=PASSWORD
-   ```
+**2. Start the stack.**
 
-2. Start the stack:
+```bash
+docker compose up -d --build
+```
 
-   ```bash
-   docker compose up -d --build
-   ```
+The first build takes a few minutes. `docker compose ps` should show `db`,
+`pgadmin`, `dashboard` and `airflow` running.
 
-3. Open Airflow at <http://localhost:8081> and trigger `qanun_pulse_pipeline`. Wait until every task is green.
-4. Open the dashboard at <http://localhost:8501>. pgAdmin is at <http://localhost:5050>.
+**3. Run the pipeline.** Open <http://localhost:8081> and trigger the DAG
+**`qanun_pulse_pipeline`**. Airflow runs in local development mode, so its login
+accepts any username and password. Wait for all eight tasks to turn green: the
+warehouse task runs `dbt build`, and a failed test stops the pipeline before
+anything downstream runs.
 
-Run the tests:
+**4. Open the dashboard.** <http://localhost:8501> has four tabs: Coverage,
+Version timeline, Amendments, Text metrics.
+
+**5. Check the numbers.**
+
+```bash
+docker compose exec -T db psql -U root -d qanon_db -c "
+select (select count(*) from marts.dim_document)             as documents,
+       (select count(*) from marts.dim_document_version)     as versions,
+       (select count(*) from marts.fct_article)              as articles,
+       (select count(*) from marts.bridge_document_relation) as relations;"
+```
+
+```
+ documents | versions | articles | relations
+-----------+----------+----------+-----------
+        32 |        9 |      396 |        16
+```
+
+If you changed `POSTGRES_USER` in `.env`, use that name instead of `root`.
+
+## Using the warehouse
+
+The project exists to answer questions like this one:
+
+```sql
+-- What version of the Competition Law was in force on 2016-01-01?
+select version_doc_id, valid_from, valid_to
+from intermediate.int_law_version
+where base_doc_id = 'law_3_2005'
+  and date_status = 'known'
+  and valid_from <= date '2016-01-01'
+  and valid_to   >  date '2016-01-01';
+-- law_56_2014 | 2014-07-03 | 2019-04-09
+```
+
+The dashboard exposes the same answers. For direct SQL, pgAdmin is at
+<http://localhost:5050>.
+
+### How it fits together
+
+```
+Airflow   ingest → ingest_seed → split_articles → build_warehouse
+          → metrics_* → export_dashboard_data
+
+dbt       raw → staging → intermediate → marts
+
+Serve     marts → CSV → Streamlit
+```
+
+| Mart | Rows | Grain |
+|---|---|---|
+| `marts.dim_document` | 32 | one document |
+| `marts.dim_document_version` | 9 | one effective-dated version |
+| `marts.fct_article` | 396 | one article |
+| `marts.bridge_document_relation` | 16 | one typed edge |
+
+The dashboard reads CSV exports of the marts, so it holds no database
+credentials and still renders the last export when the database is stopped.
+
+### Run the tests
 
 ```bash
 uv run pytest
 ```
 
-## Project Status
+This runs 32 contract tests for the seed files and Arabic text processing. The
+warehouse adds 35 dbt tests — 29 column contracts and 6 business invariants:
 
-| Stage | Status |
-|---|---|
-| Ingestion (JSON to PostgreSQL) | Done |
-| Arabic normalization (`articles_normalized`) | Done |
-| Article splitter | Done |
-| Metrics computation | Done |
-| Airflow orchestration | Done |
-| Dashboard (Streamlit) | Done |
-| Local deployment (Docker Compose) | Done |
+```bash
+docker compose exec -T airflow /home/airflow/pipeline-venv/bin/dbt build \
+  --project-dir /home/airflow/project/dbt \
+  --profiles-dir /home/airflow/project/dbt
+```
+
+`PASS=45` means 10 models built and 35 tests passed. See `docs/TESTING.md` for
+what each invariant protects.
+
+### Stop or reset
+
+```bash
+docker compose down       # stop, keep the database
+docker compose down -v    # stop and delete all data
+```
+
+## Project layout
+
+```
+ingestion/   JSON and seed loaders
+dbt/         staging, intermediate and mart models, plus tests
+transform/   Arabic normalization, article splitting, metrics, CSV export
+airflow/     the eight-task DAG
+dashboard/   Streamlit app
+data/seed/   citizen-law seed and amendment chain
+tests/       pytest contract tests
+docs/        design documentation and testing guide
+```
+
+## Data and provenance
+
+The source is **[Manshurat Qanuniya](https://manshurat.org)**, an open-access
+Arabic legal database maintained by the Law and Society Research Unit at the
+American University in Cairo.
+
+Document metadata, relations and effective dates are transcribed into
+`data/seed/amendment_chains.json`, with a source note on every row. Original
+PDFs are not redistributed; the repository publishes derived metrics and short
+quotations only. Section 8 of `docs/PROJECT_DOCUMENTATION.md` records where each
+fact came from.
+
+## Limitations
+
+Qanun Pulse is intentionally narrow:
+
+- **No OCR.** Eight of the nine version-chain documents have no usable text —
+  they are scans, or their text layer is reversed or otherwise unreadable. They
+  appear in the warehouse as documents with zero articles: a finding, not a
+  silent gap.
+- **No amendment diffing.** The chain knows *who* amended *what* and *when*; for
+  most of those laws the amended text is not available in machine-readable form.
+- **Not the full corpus.** 24 documents with text, not all Egyptian legislation.
+- **Three documents lack a verified title** and are flagged
+  `title_source = 'missing'`.
+- **Not legal advice.**
+
+## Further reading
+
+- `docs/PROJECT_DOCUMENTATION.md` — the problem, data sources, data model, SCD2
+  timeline and pipeline design.
+- `docs/TESTING.md` — the three test layers, the six invariants, and what each
+  failure means.
