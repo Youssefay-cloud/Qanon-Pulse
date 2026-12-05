@@ -19,7 +19,7 @@ def transform_task(module: str) -> BashOperator:
 
 with DAG(
     dag_id="qanun_pulse_pipeline",
-    description="Load laws and seed, split articles, build staging, compute metrics",
+    description="Load laws and seed, split articles, build and test the warehouse, compute metrics",
     start_date=datetime(2026, 1, 1),
     schedule="@daily",
     catchup=False,
@@ -40,10 +40,10 @@ with DAG(
 
     split_articles = transform_task("split_articles")
 
-    build_staging = BashOperator(
-        task_id="build_staging",
+    build_warehouse = BashOperator(
+        task_id="build_warehouse",
         bash_command=(
-            f"cd {PROJECT} && {DBT} run "
+            f"cd {PROJECT} && {DBT} build "
             f"--project-dir {DBT_DIR} --profiles-dir {DBT_DIR}"
         ),
     )
@@ -54,6 +54,6 @@ with DAG(
 
     export_dashboard_data = transform_task("export_dashboard_data")
 
-    [ingest, ingest_seed] >> split_articles >> build_staging
-    build_staging >> [metrics_structure, metrics_text, metrics_terms]
+    [ingest, ingest_seed] >> split_articles >> build_warehouse
+    build_warehouse >> [metrics_structure, metrics_text, metrics_terms]
     [metrics_structure, metrics_text, metrics_terms] >> export_dashboard_data

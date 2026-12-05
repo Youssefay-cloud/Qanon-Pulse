@@ -24,3 +24,7 @@ opencode.json
 dbt/target/
 dbt/logs/
 dbt/.user.yml
+
+# generated at pipeline runtime
+dashboard/data/*.csv
+/logs/

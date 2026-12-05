@@ -103,7 +103,6 @@ services:
       - ./ingestion:/home/airflow/project/ingestion
       - ./data:/data
       - ./dashboard/data:/home/airflow/project/dashboard/data
-      - ./sql:/home/airflow/project/sql
       - ./dbt:/home/airflow/project/dbt
     depends_on:
       db:
