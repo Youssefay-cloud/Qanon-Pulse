@@ -1,6 +1,6 @@
 import re
 import pandas as pd
-from transform.io import read_table, write_table, execute_sql
+from transform.io import read_table, write_table
 from transform.arabic_text import normalize
 from transform.article_numbers import normalize_article_number
 
