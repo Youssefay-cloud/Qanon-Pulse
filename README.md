@@ -26,6 +26,10 @@ things properly and says plainly what it does not do.
 Python dependencies are pinned in `uv.lock` and installed by the container
 images. There is nothing to `pip install` by hand.
 
+## Architecture 
+
+![arch](docs/architecutre.png)
+
 ## Quick start
 
 **1. Configure.** Copy the example file and choose one username and password:
