@@ -1,7 +1,7 @@
 import os
 import re
 import pandas as pd
-from transform.io import read_table, write_table
+from transform.io import read_corpus, write_table
 
 # Default fallback list if CSV is not found
 DEFAULT_TERMS = [
@@ -48,8 +48,8 @@ def compute_term_density(df_articles: pd.DataFrame, terms: list[str]) -> pd.Data
     return pd.DataFrame(rows)
 
 def run():
-    print("Reading articles_normalized from database...")
-    df = read_table("articles_normalized")
+    print("Reading corpus from database...")
+    df = read_corpus()
     
     terms = load_terms()
     print(f"Computing jargon density using {len(terms)} legal terms...")

@@ -1,6 +1,6 @@
 import re
 import pandas as pd
-from transform.io import read_table, write_table
+from transform.io import read_corpus, write_table
 
 # Arabic and legal sentence delimiters: period, newline, semicolon (؛), exclamation, question marks
 SENTENCE_SPLIT_REGEX = re.compile(r'[\.\n؛!\؟]+')
@@ -44,7 +44,7 @@ def compute_text_metrics(df_articles: pd.DataFrame) -> pd.DataFrame:
 
 def run():
     print("Reading articles_normalized from database...")
-    df = read_table("articles_normalized")
+    df = read_corpus()
     
     print("Computing text and complexity metrics per law...")
     metrics_df = compute_text_metrics(df)

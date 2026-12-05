@@ -1,5 +1,5 @@
 import pandas as pd
-from transform.io import read_table, write_table
+from transform.io import read_corpus, write_table
 
 def compute_structure_metrics(df_articles: pd.DataFrame) -> pd.DataFrame:
     metrics = df_articles.groupby(["law_number", "year"]).agg(
@@ -14,8 +14,8 @@ def compute_structure_metrics(df_articles: pd.DataFrame) -> pd.DataFrame:
     return metrics
 
 def run():
-    print("Reading articles_normalized from database...")
-    df = read_table("articles_normalized")
+    print("Reading corpus from database...")
+    df = read_corpus()
     
     print("Computing structural metrics per law...")
     metrics_df = compute_structure_metrics(df)
