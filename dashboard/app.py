@@ -1,9 +1,13 @@
+import os
 from datetime import date, datetime
 from pathlib import Path
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
+from openai import OpenAI
+
+from rag import build_system_prompt, retrieve_context
 
 st.set_page_config(page_title="Qanun Pulse", layout="wide")
 
@@ -35,8 +39,8 @@ st.sidebar.caption("All numbers come from the warehouse marts, exported to CSV."
 st.title("Qanun Pulse")
 st.caption("Egyptian legislation: coverage, version timeline, amendment graph, text metrics.")
 
-coverage_tab, timeline_tab, relations_tab, metrics_tab = st.tabs(
-    ["Coverage", "Version timeline", "Amendments", "Text metrics"]
+coverage_tab, timeline_tab, relations_tab, metrics_tab, chat_tab = st.tabs(
+    ["Coverage", "Version timeline", "Amendments", "Text metrics", "AI Assistant"]
 )
 
 # ---------------------------------------------------------------- coverage
@@ -217,3 +221,81 @@ with metrics_tab:
 
     with st.expander("Show data"):
         show(metrics[["document_key", "title_ar", "doc_type", column]])
+
+# ---------------------------------------------------------------- AI Assistant
+with chat_tab:
+    st.header("AI Assistant")
+    st.caption("Ask questions grounded in Qanun Pulse documents, timelines, amendments, and articles.")
+
+    llm_base_url = os.getenv("LLM_BASE_URL", "http://llm:8080/v1").strip()
+    llm_api_key = os.getenv("LLM_API_KEY", "").strip() or "not-needed"
+    llm_model = os.getenv("LLM_MODEL", "qwen2.5-1.5b-instruct").strip()
+
+    docs_for_filter = load("documents")
+    doc_options = ["All"] + sorted(docs_for_filter["document_key"].dropna().astype(str).tolist())
+
+    col_cfg1, col_cfg2 = st.columns([2, 1])
+    with col_cfg1:
+        st.caption(f"Inference endpoint: `{llm_base_url}` · Model: `{llm_model}`")
+    with col_cfg2:
+        doc_filter = st.selectbox("Focus document", doc_options, key="chat_doc_filter")
+
+    if not (DATA / "articles.csv").exists():
+        st.info(
+            "Full article text (`articles.csv`) is not exported yet. "
+            "Metadata, timelines, and amendments are active; re-run the pipeline to include article text."
+        )
+
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+            if message.get("sources"):
+                with st.expander("Sources used"):
+                    for src in message["sources"]:
+                        st.markdown(f"- **{src['key']}** ({src['type']}): {src['label']}")
+
+    if prompt := st.chat_input("Ask about Egyptian laws, versions, or amendments..."):
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
+
+        retrieval = retrieve_context(prompt, DATA, doc_filter=doc_filter)
+        system_prompt = build_system_prompt(retrieval.context)
+
+        with st.chat_message("assistant"):
+            client = OpenAI(
+                base_url=llm_base_url,
+                api_key=llm_api_key,
+                timeout=120.0,
+            )
+            history = [
+                {"role": m["role"], "content": m["content"]}
+                for m in st.session_state.messages[-6:]
+            ]
+            try:
+                stream = client.chat.completions.create(
+                    model=llm_model,
+                    messages=[{"role": "system", "content": system_prompt}, *history],
+                    temperature=0.2,
+                    stream=True,
+                )
+                response_text = st.write_stream(stream)
+                if retrieval.sources:
+                    with st.expander("Sources used"):
+                        for src in retrieval.sources:
+                            st.markdown(f"- **{src['key']}** ({src['type']}): {src['label']}")
+                st.session_state.messages.append(
+                    {
+                        "role": "assistant",
+                        "content": response_text,
+                        "sources": retrieval.sources,
+                    }
+                )
+            except Exception as e:
+                st.error(
+                    f"Could not reach the LLM inference service at `{llm_base_url}`. "
+                    f"If using Azure Container Apps with scale-to-zero, the first request may still be waking up. Error: {e}"
+                )

@@ -34,7 +34,19 @@ def run():
     versions.to_csv(f"{OUT_DIR}/versions.csv", index=False)
     relations.to_csv(f"{OUT_DIR}/relations.csv", index=False)
 
-    # 3. text metrics (metrics tab)
+    # 3. articles (AI assistant grounding)
+    article_cols = [
+        "document_key",
+        "article_number",
+        "article_number_norm",
+        "article_text",
+        "search_text",
+        "word_count",
+        "text_source",
+    ]
+    articles[article_cols].to_csv(f"{OUT_DIR}/articles.csv", index=False)
+
+    # 4. text metrics (metrics tab)
     metrics = build_metrics_table(
         read_table("metrics_structure"),
         read_table("metrics_text"),
@@ -45,7 +57,7 @@ def run():
 
     print(
         f"Wrote documents={len(documents)}, versions={len(versions)}, "
-        f"relations={len(relations)}, metrics={len(metrics)} to {OUT_DIR}"
+        f"relations={len(relations)}, articles={len(articles)}, metrics={len(metrics)} to {OUT_DIR}"
     )
 
 
