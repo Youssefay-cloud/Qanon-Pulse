@@ -465,7 +465,7 @@ The **effective date** (`تاريخ العمل به`) is what makes SCD2 possibl
 |---|---|---|---|---|---|---|
 | 1 | قانون الإجراءات الجنائية | Law | 174/2025 | 137 | scanned, no text | no |
 | 2 | قانون العمل الجديد | Law | 14/2025 | 110 | broken text layer | yes |
-| 3 | تشكيل الحكومة الجديدة | Presidential decree | 258/2024 | 5 | clean text layer | yes |
+| 3 | تشكيل الحكومة الجديدة | Presidential decree | 258/2024 | 5 | reversed text layer | no — hardcoded exclusion (§18.4) |
 | 4 | تفويض رئيس الوزراء | Presidential decree | 304/2024 | 4 | broken text layer | yes |
 | 5 | تعديل اللائحة التنفيذية لقانون حماية المنافسة | Regulation amendment | 1120/2024 | 11 | broken text layer | yes |
 | 6 | اللائحة التنفيذية لقانون إلغاء الإعفاءات الضريبية | Regulation | 242/2024 | 4 | OCR layer | yes |
@@ -474,10 +474,12 @@ The **effective date** (`تاريخ العمل به`) is what makes SCD2 possibl
 | 9 | تنظيم مراكز الإعلانات الهاتفية | Ministerial decision | 4746/2026 | — | no text | no |
 | 10 | تحول شركة مصر للهيدروجين الأخضر | Ministerial decision | 25/2024 | 3 | broken text layer | yes |
 
-> **Finding:** five of these ten documents have no usable text. The seed adds 14
-> more documents with text and the chain metadata, bringing the warehouse to 32
-> documents: 24 with text and 8 without. The eight appear in the coverage view
-> with zero articles instead of disappearing.
+> **Finding:** five of these ten are absent from analytics — four have no text,
+> and 258/2024 is dropped by a hardcoded reversal workaround rather than flagged.
+> The seed adds 14 more documents with text and the chain metadata, bringing the
+> warehouse to 32 documents: 24 with text and 8 without. The eight appear in the
+> coverage view with zero articles instead of disappearing; 258/2024 does not,
+> which is exactly the defect §18.4 records.
 
 **The amendment chain (9 documents):**
 
