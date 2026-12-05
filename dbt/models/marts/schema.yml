@@ -1,0 +1,84 @@
+version: 2
+
+models:
+  - name: dim_document
+    description: One row per document we can read or date (corpus union chain).
+    columns:
+      - name: document_sk
+        data_tests: [unique, not_null]
+      - name: document_key
+        data_tests: [unique]
+      - name: doc_type
+        data_tests:
+          - accepted_values:
+              values: [law, regulation, unknown]
+      - name: title_source
+        data_tests:
+          - accepted_values:
+              values: [catalog, chain, missing]
+      - name: in_chain
+        data_tests: [not_null]
+
+  - name: dim_document_version
+    description: SCD2 windows; document_sk points to the base document.
+    columns:
+      - name: version_sk
+        data_tests: [unique, not_null]
+      - name: document_sk
+        data_tests:
+          - not_null
+          - relationships:
+              to: ref('dim_document')
+              field: document_sk
+      - name: version_document_key
+        data_tests: [unique]
+      - name: date_status
+        data_tests:
+          - accepted_values:
+              values: [known, unknown]
+      - name: end_status
+        data_tests:
+          - accepted_values:
+              values: [known, open, unknown]
+
+  - name: fct_article
+    description: One row per article; version_sk is null outside the chain.
+    columns:
+      - name: article_sk
+        data_tests: [unique, not_null]
+      - name: article_key
+        data_tests: [unique]
+      - name: document_sk
+        data_tests:
+          - relationships:
+              to: ref('dim_document')
+              field: document_sk
+      - name: version_sk
+        data_tests:
+          - relationships:
+              to: ref('dim_document_version')
+              field: version_sk
+      - name: text_source
+        data_tests:
+          - accepted_values:
+              values: [pipeline, seed]
+
+  - name: bridge_document_relation
+    description: Stored edges plus derived inverses, keyed by document_key.
+    columns:
+      - name: relation_sk
+        data_tests: [unique, not_null]
+      - name: relation_type
+        data_tests:
+          - accepted_values:
+              values: [amends, amended_by, has_regulation, regulates]
+      - name: source_document_key
+        data_tests:
+          - relationships:
+              to: ref('dim_document')
+              field: document_key
+      - name: target_document_key
+        data_tests:
+          - relationships:
+              to: ref('dim_document')
+              field: document_key
