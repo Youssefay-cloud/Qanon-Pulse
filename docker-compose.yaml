@@ -76,8 +76,25 @@ services:
       dockerfile: dashboard/Dockerfile
     ports:
       - "8501:8501"
+    environment:
+      - LLM_BASE_URL=${LLM_BASE_URL:-http://llm:8080/v1}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-qwen2.5-1.5b-instruct}
     volumes:
       - ./dashboard/data:/code/dashboard/data
+
+  llm:
+    build:
+      context: .
+      dockerfile: llm/Dockerfile
+    container_name: qanonpulse_llm
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL_ALIAS=${LLM_MODEL:-qwen2.5-1.5b-instruct}
+    profiles: ["local-llm"]
 
 
   airflow:
