@@ -8,8 +8,8 @@
 | **Domain** | Egyptian legislation (Arabic) |
 | **Primary source** | [manshurat.org](https://manshurat.org) — open-access Arabic legal database |
 | **Stack** | PostgreSQL · dbt · Apache Airflow · Streamlit · Docker |
-| **Document version** | 1.0 |
-| **Last updated** | 22 November 2026 |
+| **Document version** | 1.1 |
+| **Last updated** | 5 December 2026 |
 
 ---
 
@@ -47,15 +47,24 @@
 
 **Qanun Pulse is a data warehouse for Egyptian legal documents.**
 
-It ingests laws, regulations and decisions from the open-access archive *Manshurat Qanuniya*, repairs the Arabic text that PDF extraction destroys, splits each document into articles, and then does something no public Egyptian legal website does well: **it treats amendments as data**.
+It starts from a curated sample of the open-access archive *Manshurat Qanuniya*,
+normalises the Arabic text that PDF extraction damages, splits each document into
+articles, and gives the result a structure the source does not have: **documents,
+dated versions, and typed relations between them**.
 
-An amendment is not a separate document that sits next to the law. It is an *operation* on a specific article of a specific law, with a date. Qanun Pulse models those operations explicitly, so it can answer:
+The warehouse answers three questions:
 
-> *What did Article 11(2) of the Competition Law actually say on 1 January 2023, and what did it say before Law 175/2022 changed it?*
+> *Which version of the Competition Law was in force on 1 January 2016?*
+> *Which documents do we actually have text for?*
+> *Who amended Law 3/2005, and which regulation implements it?*
 
-The answer comes from a warehouse with a star schema, tested transformations, an orchestrated pipeline, and a dashboard designed for people who do not write SQL.
+The answers come from four dbt marts, 67 automated checks, an Airflow pipeline
+and a four-tab dashboard. The project deliberately stops where the data stops:
+eight of the nine chain documents have no usable text, and the warehouse reports
+them as missing instead of inventing content.
 
-**In one sentence:** Qanun Pulse turns a pile of scanned, unlinked legal PDFs into a queryable, versioned, quality-scored legal knowledge base.
+**In one sentence:** Qanun Pulse turns a pile of Arabic legal documents into a
+queryable, versioned, honest warehouse — and tells you what it does not know.
 
 ---
 
@@ -152,10 +161,13 @@ A scraper would stop at "download PDFs and search them". This project goes furth
 
 ### 4.1 Product goals
 
-1. **Make the corpus visible.** Every document in the source archive appears in the warehouse, including the ones whose text could not be extracted — flagged, not deleted.
-2. **Make amendments queryable.** At least one complete amendment chain is reconstructed at article level, with a verifiable before/after diff.
-3. **Make quality measurable.** Every document carries quality scores and explicit failure reasons.
-4. **Make it usable without SQL.** A non-technical visitor can answer the three core questions in under two minutes.
+| Goal | Status |
+|---|---|
+| Make the corpus visible, including documents with no text | Done: 32 documents, 24 with text |
+| Make the amendment chain queryable at document level | Done: 9 version windows, 16 relation rows |
+| Reconstruct article-level amendment diffs | Not built: the amended texts are not machine-readable (§9.8) |
+| Make quality measurable per document | Partial: `text_available` and `title_source`; no quality-score table |
+| Make the three core questions answerable without SQL | Done: four-tab dashboard |
 
 ### 4.2 Engineering goals
 
@@ -182,7 +194,7 @@ These are **not failures**; they are scope decisions that will be listed as futu
 | Not doing | Why |
 |---|---|
 | Legal advice or authoritative text | The warehouse is analytical, not a legal reference service |
-| OCR of the entire national archive | Time and cost; the MVP proves the pipeline on one chain |
+| OCR, including the eight scanned chain documents | Out of scope for this phase; they are reported as missing, never guessed |
 | Automatic extraction of amendment operations for every document | Accuracy too low; a verified seed is used instead (see §12.2) |
 | Dashboard authentication / multi-tenant users | Single-user academic deployment |
 | Real-time ingestion | The corpus changes slowly; a batch schedule is correct |
@@ -196,23 +208,28 @@ These are **not failures**; they are scope decisions that will be listed as futu
 
 | Persona | Need | What they use |
 |---|---|---|
-| **Law student** | "What does this article say now?" | Document explorer, before/after diff |
-| **Lawyer / legal researcher** | "Which amendments touched this law, and when?" | Amendment timeline, impact ranking |
-| **Journalist** | "Which laws changed most this year?" | Corpus overview, impact scores |
-| **Policy analyst** | "Is the language of legislation getting denser?" | Text metrics, cross-domain comparison |
-| **Data engineer / examiner** | "Is this pipeline trustworthy?" | Data quality page, dbt docs, tests |
+| **Law student** | "Which version was in force on this date?" | Version timeline |
+| **Lawyer / legal researcher** | "Which amendments touched this law, and when?" | Amendments tab, version windows |
+| **Journalist** | "What does the archive actually contain?" | Coverage tab |
+| **Policy analyst** | "How do documents differ in length and density?" | Text metrics tab |
+| **Data engineer / examiner** | "Is this pipeline trustworthy?" | dbt tests, `docs/TESTING.md`, lineage |
 
 ### 5.2 User stories (acceptance criteria)
 
-- *As a visitor*, I can see how many documents the warehouse holds, by type and year, **including documents with no extractable text**.
-- *As a researcher*, I can open one law and see its amendment chain in chronological order.
-- *As a lawyer*, I can pick two versions of the same article and read them side by side with a similarity score.
-- *As an examiner*, I can see, per document, why its text quality is low and what stage failed.
-- *As a maintainer*, I can rebuild the whole warehouse from source with one command.
+- *As a visitor*, I can see how many documents the warehouse holds, **including the ones with no text**.
+- *As a researcher*, I can select a law chain and see its versions in effective-date order.
+- *As a lawyer*, I can ask which version was in force on a date and get either the answer or an explicit "cannot determine".
+- *As an analyst*, I can compare documents on article count, sentence length, long-word ratio and term density.
+- *As an examiner*, I can see the 35 dbt tests and 32 pytest tests and know what each failure means.
+- *As a maintainer*, I can rebuild the warehouse with one compose command and one DAG run.
 
 ---
 
 ## 6. What the project does, end to end
+
+§6.1–6.2 describe the full target pipeline that motivated the design. The built
+pipeline starts from pre-extracted text and a hand-verified seed; §10 lists the
+eight tasks that actually run.
 
 ### 6.1 The journey of one document
 
@@ -271,6 +288,10 @@ Take **Law 175/2022**, which amended the Competition Law to regulate *economic c
 
 The result is a defensible claim: **"this is what changed, here is the evidence, here is the confidence."**
 
+This parser, the operation seed and the article diff are not built. The chain
+seed records the documents, dates and relations; §9.8 lists what would unblock
+the rest.
+
 ---
 
 ## 7. Architecture
@@ -280,11 +301,14 @@ The result is a defensible claim: **"this is what changed, here is the evidence,
 1. **Immutable raw layer.** Whatever arrives from the source is stored unchanged. Every later layer can be rebuilt.
 2. **One grain per table.** Each fact table declares its grain in one sentence, and nothing violates it.
 3. **Normalise late, normalise once.** Text is cleaned in one place (`staging`), not scattered across scripts.
-4. **Flag, do not drop.** A document that fails extraction stays in the warehouse with `quality_status = 'failed'` and a reason.
+4. **Flag, do not drop.** A document without usable text stays in the warehouse with `text_available = false` and is counted in coverage.
 5. **Tested marts only.** The dashboard reads from `marts`, never from `raw`.
 6. **Everything is code.** Schemas, seeds, tests and orchestration live in the repository.
 
 ### 7.2 Layered architecture
+
+The layers below are the original design target. §7.4 maps them to what is
+actually built, and §9 describes the tables that exist.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
@@ -340,42 +364,47 @@ The result is a defensible claim: **"this is what changed, here is the evidence,
 | `marts` | What do we want to show? | Rebuildable | dbt |
 | Serving | How is it presented? | Stateless | Streamlit |
 
-### 7.4 Current implementation vs. target
+### 7.4 From the original design to what is built
 
-The repository today implements a simplified version of this design. This table is the honest map.
+The full design was the plan. The repository implements a deliberately smaller
+subset, and this table is the honest map.
 
-| Capability | Today | Target |
+| Capability | Original design | As built |
 |---|---|---|
-| Ingestion | `ingestion/ingest.py`: JSON → `laws`, `articles` | `raw.*` with file metadata and relations |
-| Arabic repair | `reshaping_data/reshape.py` (one-off script) | `staging` model, versioned and tested |
-| Article splitting | `transform/split_articles.py` → `articles_normalized` | `stg_articles` in dbt |
-| Metrics | 3 pandas scripts → 3 tables | `fct_article` + dbt metrics in marts |
-| Orchestration | Airflow DAG, 6 tasks | DAG + `dbt build` task |
-| Data quality | Ad-hoc exclusion of law 258 in code | `stg_quality_checks` + dbt tests |
-| Versioning | — | SCD2 + amendment operations |
-| Amendment graph | — | `bridge_document_relation` |
-| Serving | One Streamlit page reading `metrics.csv` | Four pages reading `marts` |
-| Tests | A few Arabic text tests | dbt tests + pytest |
-| Deployment | Local Docker Compose | Same, plus dbt in the image |
+| Ingestion | `raw.*` with file metadata | `ingest` loads `laws`/`articles`; `ingest_seed` loads the five `raw_*` tables |
+| Arabic repair | a staging model | `transform/arabic_text.py`, applied during article splitting; seed text is curated |
+| Article splitting | `stg_articles` | `articles_normalized` + `stg_articles_unified` |
+| Metrics | dbt metrics in marts | three pandas modules reading `marts.fct_article` |
+| Orchestration | DAG + `dbt build` | 8-task DAG; `build_warehouse` runs `dbt build` |
+| Data quality | `stg_quality_checks` + dbt tests | 35 dbt tests + 32 pytest contract tests; `text_available` flag |
+| Versioning | SCD2 + amendment operations | SCD2 timeline for two chains; operations not built |
+| Amendment graph | `bridge_document_relation` | same, 16 rows (8 stored + 8 derived) |
+| Serving | four pages reading marts | four-tab Streamlit reading CSV exports |
+| Tests | dbt + pytest | 32 pytest + 35 dbt |
+| Deployment | local Compose + dbt in the image | same |
 
-### 7.5 Component diagram
+### 7.5 Component diagram (as built)
 
 ```mermaid
 flowchart LR
-    S[manshurat.org] --> A[acquire.py]
-    A --> R[(raw)]
-    R --> E[extract.py<br/>text layer or OCR]
-    E --> P[repair + segment]
-    P --> ST[(staging)]
-    ST --> D[dbt models]
-    D --> C[(core)]
-    D --> V[(int / versioning)]
-    D --> M[(marts)]
-    M --> UI[Streamlit]
-    M --> CSV[metrics.csv snapshot]
-    AF[Airflow DAG] -.orchestrates.-> A
-    AF -.orchestrates.-> E
-    AF -.orchestrates.-> D
+    J[reshaped_laws.json] --> ING[ingest]
+    SD[data/seed] --> SEED[ingest_seed]
+    ING --> RAW[(laws · articles)]
+    SEED --> RAWS[(raw_seed_records · raw_law_catalog<br/>raw_sources · raw_document_versions<br/>raw_document_relations)]
+    RAW --> SPLIT[split_articles]
+    SPLIT --> NORM[(articles_normalized)]
+    RAW --> DBT[dbt build]
+    RAWS --> DBT
+    NORM --> DBT
+    DBT --> M[(staging → intermediate<br/>4 marts)]
+    M --> EXP[metrics + export]
+    EXP --> CSV[(dashboard/data/*.csv)]
+    CSV --> UI[Streamlit]
+    AF[Airflow DAG] -.orchestrates.-> ING
+    AF -.orchestrates.-> SEED
+    AF -.orchestrates.-> SPLIT
+    AF -.orchestrates.-> DBT
+    AF -.orchestrates.-> EXP
 ```
 
 ### 7.6 Why these choices
@@ -387,7 +416,7 @@ flowchart LR
 | Star schema | One wide table | Amendments and article-level grain need joins, not columns |
 | Airflow | Cron + shell | Visible dependencies, retries, failure handling |
 | Streamlit | React app | Fastest path to a data app; already in the stack |
-| CSV snapshot for serving | Live DB connection | Dashboard survives database shutdown (cost control) |
+| CSV snapshot for serving | Live DB connection | Dashboard survives database shutdown and holds no credentials |
 
 ---
 
@@ -430,7 +459,7 @@ The **effective date** (`تاريخ العمل به`) is what makes SCD2 possibl
 
 ### 8.3 Corpus inventory
 
-**Currently in the repository (10 documents, 5 with text):**
+**The ten documents loaded by the JSON pipeline (5 with text):**
 
 | # | Document | Type | No./Year | Pages | Text source | In analytics |
 |---|---|---|---|---|---|---|
@@ -445,9 +474,12 @@ The **effective date** (`تاريخ العمل به`) is what makes SCD2 possibl
 | 9 | تنظيم مراكز الإعلانات الهاتفية | Ministerial decision | 4746/2026 | — | no text | no |
 | 10 | تحول شركة مصر للهيدروجين الأخضر | Ministerial decision | 25/2024 | 3 | broken text layer | yes |
 
-> **Finding:** 5 of 10 documents have no usable text and silently vanish from the dashboard. This is the single largest quality defect in the current pipeline.
+> **Finding:** five of these ten documents have no usable text. The seed adds 14
+> more documents with text and the chain metadata, bringing the warehouse to 32
+> documents: 24 with text and 8 without. The eight appear in the coverage view
+> with zero articles instead of disappearing.
 
-**The amendment chain to add (8 documents):**
+**The amendment chain (9 documents):**
 
 | Role | Document | No./Year | Issued | Effective | Pages | Text available |
 |---|---|---|---|---|---|---|
@@ -489,36 +521,34 @@ This gives **two chains**: six versions of the law, and three versions of its ex
 
 ---
 
-## 9. Data model
+## 9. Data model (as built)
 
 ### 9.1 Grain statements
 
-The most important sentences in the project:
-
-| Table | Grain |
-|---|---|
-| `fct_article` | **one row per article, per document, per version** |
-| `dim_document` | one row per published document |
-| `dim_document_version` | one row per document per effective period |
-| `fct_amendment_impact` | one row per amendment operation |
-| `mart_corpus_overview` | one row per document |
+| Table | Grain | Rows |
+|---|---|---|
+| `dim_document` | one row per document we can read or date | 32 |
+| `dim_document_version` | one row per version window of a chain document | 9 |
+| `fct_article` | one row per article | 396 |
+| `bridge_document_relation` | one row per edge, stored or derived | 16 |
+| `int_law_version` | one row per chain version, before hashing | 9 |
 
 If a number cannot be attached to one of these grains, it belongs in a different table.
 
-### 9.2 Star schema
+### 9.2 Schema
 
 ```mermaid
 erDiagram
-    dim_document_type ||--o{ dim_document : classifies
-    dim_source        ||--o{ dim_document : publishes
-    dim_date          ||--o{ dim_document : "issued / effective"
-    dim_document      ||--o{ fct_article : contains
-    dim_document      ||--o{ dim_document_version : "has versions"
-    dim_document_version ||--o{ fct_article : "text of"
-    dim_document      ||--o{ bridge_document_relation : "source"
-    dim_document      ||--o{ bridge_document_relation : "target"
-    fct_article       ||--o{ fct_amendment_impact : "changed by"
+    dim_document ||--o{ fct_article : contains
+    dim_document ||--o{ dim_document_version : "base document"
+    dim_document_version ||--o{ fct_article : "version (nullable)"
+    dim_document ||--o{ bridge_document_relation : source
+    dim_document ||--o{ bridge_document_relation : target
 ```
+
+`fct_article.version_sk` is nullable on purpose: only `1120/2024` (22 articles)
+belongs to a document with a known version window. The other 374 articles
+resolve to a document but not to a version.
 
 ### 9.3 Table catalog
 
@@ -526,125 +556,152 @@ erDiagram
 
 | Table | Key | Main attributes |
 |---|---|---|
-| `dim_document` | `document_sk` | natural key (`doc_number`, `doc_year`), title, type, issuer, sector, status, issue date, effective date, source URL, file hash |
-| `dim_document_type` | `document_type_sk` | Arabic label, English label, family (`law`, `regulation`, `decision`, `agreement`) |
-| `dim_source` | `source_sk` | archive name, URL, retrieval date, licence note |
-| `dim_date` | `date_sk` | day, month, quarter, year, hijri year (optional) |
-| `dim_document_version` | `version_sk` | document, version number, valid from, valid to, is_current, superseded by |
+| `dim_document` | `document_sk` | `document_key` (`number/year`), title, `title_source`, `doc_type`, `role`, issued/effective date, `pages`, `text_available`, `in_chain`, source URL |
+| `dim_document_version` | `version_sk` | base document, version document, `version_no`, `date_status`, `end_status`, `valid_from`, `valid_to`, `is_current`, `is_amendment` |
 
-#### Facts
+`dim_document` is the union of the article corpus (24 documents) and the version
+chain (9 documents); `1120/2024` is in both, hence 32 rows.
+
+#### Fact
 
 | Table | Grain | Measures |
 |---|---|---|
-| `fct_article` | article × version | word count, char count, sentence count, avg sentence length, long-word ratio, term matches, term density |
-| `fct_amendment_impact` | amendment operation | similarity before/after, chars added/removed, articles touched, impact score, confidence |
+| `fct_article` | article | `char_count`, `word_count`; text itself is carried as a degenerate dimension so the dashboard reads marts only |
 
-#### Bridges and intermediate
+#### Bridge and intermediate
 
 | Table | Purpose |
 |---|---|
-| `bridge_document_relation` | typed edges: `amends`, `amended_by`, `has_regulation`, `replaces`, `repealed_by` |
-| `stg_quality_checks` | one row per document per check, with pass/fail and value |
-| `int_law_version` | ordered list of versions with effective dates |
-| `int_consolidated_article` | article text after applying operations up to a version |
-| `int_article_diff` | before/after text, similarity, change type |
+| `bridge_document_relation` | typed edges: `amends`, `has_regulation` stored; `amended_by`, `regulates` generated |
+| `int_law_version` | ordered chain versions with effective dates, before surrogate keys |
 
-#### Seeds (human-verified)
+#### Staging
 
-| Seed | Purpose |
-|---|---|
-| `amendment_operations.csv` | verified operations: target article, operation type, payload, source page, confidence |
-| `legal_terms.csv` | controlled vocabulary for term-density metrics |
-| `document_aliases.csv` | manual mapping for duplicates and archive typos |
+`stg_seed_articles`, `stg_articles_unified`, `stg_document_versions`,
+`stg_document_relations`, `stg_law_catalog`.
 
-### 9.4 Why surrogate keys
+### 9.4 Keys
 
-Natural keys in this domain are unstable: a document can be re-published, duplicated, or mis-numbered (see the `5/2005` typo). Surrogate keys let the warehouse absorb those corrections without rewriting every fact row. The natural key is kept as a separate, tested column.
+Surrogate keys are a 60-bit slice of `md5` of the natural key, stored as
+`bigint`, and never change once facts exist:
+
+- `document_sk = md5(document_key)`, where `document_key = 'number/year'`
+- `version_sk = md5(version_doc_id | version_no)`
+- `relation_sk = md5(source > target : relation_type)`
+
+The natural keys stay in the tables as tested columns. Every mart joins on
+`document_key`, so there is one key system, not two.
 
 ### 9.5 SCD2 for document versions
 
-A law is a slowly changing dimension with an unusual property: **history is the point**. Type 2 is therefore mandatory, not optional.
+Competition Law 3/2005, ordered by **effective date**, not document number:
 
-```
-version_sk | document_sk | version_no | valid_from | valid_to   | is_current | text_hash
------------+-------------+------------+------------+------------+------------+----------
-       101 |         42  |          1 | 2005-05-16 | 2008-06-23 | false      | a91f…
-       102 |         42  |          2 | 2008-06-23 | 2008-06-22 | false      | 7c02…
-       103 |         42  |          3 | 2014-07-03 | 2019-04-09 | false      | 31de…
-       104 |         42  |          4 | 2019-04-09 | 2022-12-30 | false      | 55aa…
-       105 |         42  |          5 | 2022-12-30 | 9999-12-31 | true       | b0e1…
-```
+| Version | Document | valid_from | valid_to | end_status | current |
+|---|---|---|---|---|---|
+| 1 | 3/2005 | 2005-05-16 | 2008-06-22 | known | no |
+| 2 | 193/2008 | 2008-06-22 | 2008-06-23 | known | no |
+| 3 | 190/2008 | 2008-06-23 | 2014-07-03 | known | no |
+| 4 | 56/2014 | 2014-07-03 | 2019-04-09 | known | no |
+| 5 | 15/2019 | 2019-04-09 | 2022-12-30 | known | no |
+| 6 | 175/2022 | 2022-12-30 | 9999-12-31 | open | **yes** |
 
-Rules:
+Regulation 1316/2005:
 
-- `valid_from` = the amendment's effective date.
-- `valid_to` = the next version's `valid_from`, or `9999-12-31` for the current version.
-- Exactly one row per document may have `is_current = true` (tested).
-- Periods must not overlap (tested).
+| Version | Document | valid_from | valid_to | end_status | current |
+|---|---|---|---|---|---|
+| 1 | 1316/2005 | 2005-08-18 | 2010-11-14 | known | no |
+| 2 | 2957/2010 | 2010-11-14 | null | unknown | no |
+| 3 | 1120/2024 | null | null | unknown | **yes** |
+
+Rules, each enforced by a dbt test:
+
+1. `valid_from` is the document's `effective_on`, copied, never computed.
+2. `valid_to` is the next version's `valid_from`; `9999-12-31` only for a
+   genuinely open version.
+3. `end_status = 'unknown'` means a successor exists but its effective date is
+   not in the archive. The window is left null and as-of queries must refuse it.
+4. Exactly one version per chain has `is_current = true`.
+5. 193/2008 (2008-06-22) precedes 190/2008 (2008-06-23) even though its number
+   is lower — ordering by number would be wrong.
 
 ### 9.6 Amendment graph
 
-`bridge_document_relation` stores the edges discovered on the relations pages:
+Eight edges are stored, one direction only:
 
-| source_document | target_document | relation_type | evidence |
+| source | target | relation_type | evidence |
 |---|---|---|---|
 | 190/2008 | 3/2005 | `amends` | relations page |
-| 3/2005 | 190/2008 | `amended_by` | inverse, derived |
-| 1316/2005 | 3/2005 | `regulates` | «له لائحة تنفيذية» |
+| 193/2008 | 3/2005 | `amends` | relations page |
+| 56/2014 | 3/2005 | `amends` | relations page |
+| 15/2019 | 3/2005 | `amends` | relations page |
+| 175/2022 | 3/2005 | `amends` | relations page |
+| 1316/2005 | 3/2005 | `has_regulation` | «له لائحة تنفيذية» |
+| 2957/2010 | 1316/2005 | `amends` | relations page |
 | 1120/2024 | 1316/2005 | `amends` | relations page |
 
-The inverse edges are generated by dbt, not stored twice in the source. This is a small but examinable modelling decision.
+dbt derives the inverses: 7 `amended_by` and 1 `regulates`, for 16 rows total.
+Storing both directions would double the source of truth and drift.
 
 ### 9.7 Why not one wide table
 
-A single table would need one column per amendment — unbounded, and wrong as soon as a second chain appears. It would also force the article grain and the document grain into the same row, which is the classic grain violation: document-level totals would be repeated on every article row and double-counted in any aggregate.
+A single table would need one column per amendment — unbounded, and wrong as soon
+as a second chain appears. It would also force the article grain and the document
+grain into the same row: document-level totals repeated on every article row and
+double-counted in any aggregate.
+
+### 9.8 Deliberately not built
+
+| Item | Why not | What would unblock it |
+|---|---|---|
+| `dim_date` | facts have no event dates; time lives in the SCD2 windows | a fact with its own event date |
+| `dim_document_type` | four values; a text column plus `accepted_values` suffices | a type hierarchy with attributes |
+| `dim_source` | source is an attribute of a document or article | many-to-many source licensing |
+| `fct_amendment_impact` | needs article-level amendment text; only `1120/2024` has text, and it amends a scanned regulation | OCR or a curated text subset |
+| `int_article_diff`, `int_consolidated_article` | same dependency | same |
+| OCR pipeline | data acquisition, not modelling; out of scope for this phase | Tesseract run over the 8 documents without usable text |
+| Curated chain subset | additive; it fills article rows without touching the schema | one more seed file and one model |
+
+### 9.9 Coverage
+
+- 32 documents known: 24 with text, 8 chain documents without usable text.
+- 396 articles: 342 from the extraction pipeline and 54 from the seed. The seed
+  replaced 8 of the pipeline's 350 articles, so no key appears twice.
+- 9 chain versions, 16 relation rows, 24 per-law metric rows.
+- The 8 zero-article documents are the project's headline data-quality finding.
 
 ---
 
-## 10. Pipeline stages
+## 10. Pipeline (as built)
 
-| # | Stage | Input | Output | Why it exists |
+| # | Task | Input | Output | Gate |
 |---|---|---|---|---|
-| 1 | **Acquire** | URL list | `raw.documents`, `raw.document_files`, `raw.document_relations` | Freeze the source |
-| 2 | **Extract** | PDF bytes | `raw.extracted_text` (page-level) | Turn pixels into text |
-| 3 | **Repair** | raw text | logical-order, normalised text | Make Arabic machine-readable |
-| 4 | **Segment** | document text | `stg_articles` | Create the analytical grain |
-| 5 | **Assess** | text + metadata | `stg_quality_checks` | Detect and expose failure |
-| 6 | **Model** | staging | `core.*` | Star schema |
-| 7 | **Link** | relations + parsed operations | `bridge_document_relation`, `seed_amendment_operation` | Build the graph |
-| 8 | **Version** | base text + operations | `int_law_version`, `int_consolidated_article` | Reconstruct history |
-| 9 | **Diff** | consecutive versions | `int_article_diff` | Measure change |
-| 10 | **Score** | diffs + dates | `fct_amendment_impact` | Rank disruption |
-| 11 | **Publish** | core + int | `marts.*` | Shape for answers |
-| 12 | **Serve** | marts | Streamlit pages | Deliver value |
+| 1 | `ingest` | `data/reshaped_laws.json` | `laws`, `articles` | — |
+| 2 | `ingest_seed` | `data/seed/` | `raw_seed_records`, `raw_law_catalog`, `raw_sources`, `raw_document_versions`, `raw_document_relations` | — |
+| 3 | `split_articles` | `articles` | `articles_normalized` | — |
+| 4 | `build_warehouse` | raw and staging tables | staging → intermediate → marts | 35 dbt tests |
+| 5 | `metrics_structure` | `marts.fct_article` | `metrics_structure` | — |
+| 6 | `metrics_text` | `marts.fct_article` | `metrics_text` | — |
+| 7 | `metrics_terms` | `marts.fct_article` | `metrics_terms` | — |
+| 8 | `export_dashboard_data` | metrics + marts | 4 CSVs | — |
 
-### 10.1 Stage detail
+Airflow orders the systems; dbt orders the models. `build_warehouse` runs
+`dbt build`, so a broken timeline stops the pipeline before any metric or export
+is produced. The 32 pytest contract tests run on the host (`uv run pytest`) and
+are not part of the DAG.
 
-**1. Acquire** — reads a manifest of document URLs; stores HTML metadata, the relations page, and the PDF; records SHA-256 and retrieval timestamp. *Idempotent by hash.*
+### 10.1 dbt layers
 
-**2. Extract** — two strategies:
-- *Text layer present and sane* → `pdfplumber` / `pypdfium2` extraction.
-- *Scanned* → render at 300–400 dpi and OCR with Tesseract (`ara`).
+- **staging** — typed, renamed, one model per source concern.
+- **intermediate** — `int_law_version`, the SCD2 engine.
+- **marts** — the four tables the dashboard and the analyst use.
 
-The strategy is chosen automatically by a probe: characters per page, image count, Arabic ratio.
+### 10.2 Deferred stages
 
-**3. Repair** — the hard part; see §11.
-
-**4. Segment** — splits on article headers (`المادة`, `مادة`), rejecting cross-references (`المادة 143 من هذا القانون`). Produces `article_number`, `article_text`, `part` (for `مكرر`).
-
-**5. Assess** — computes the quality checks in §18.2 and assigns `quality_status ∈ {good, partial, failed}`.
-
-**6. Model** — dbt builds dimensions and the article fact from staging.
-
-**7. Link** — dbt ingests the verified operation seed and the relations bridge.
-
-**8. Version** — applies operations cumulatively, ordered by effective date; materialises one row per article per version.
-
-**9. Diff** — self-joins consecutive versions and computes similarity (`pg_trgm`), plus structural change type.
-
-**10. Score** — computes the impact score (§12.5).
-
-**11–12. Publish and serve** — marts and Streamlit.
+Text extraction/OCR, quality assessment tables, amendment diffing and impact
+scoring were designed in earlier drafts and are not built. They depend on text
+that the archive does not provide in machine-readable form; §9.8 records the
+dependency. The modelling boundary is deliberate: the warehouse is complete for
+what the data supports, and explicit about what it does not.
 
 ---
 
@@ -689,7 +746,7 @@ score = count("المادة" in text)            → 0 if reversed
       + ratio of presentation forms        → high if reversed
 ```
 
-If reversing the text increases the count of known Arabic legal markers (`المادة`, `قانون`, `مادة`), the document is marked `reversed = true`. The decision is stored in `stg_quality_checks` so it is auditable.
+If reversing the text increases the count of known Arabic legal markers (`المادة`, `قانون`, `مادة`), the document is marked `reversed = true`. The original design stored that decision in `stg_quality_checks`; that model is not built, so documents without usable text are flagged `text_available = false` in the seed instead.
 
 ### 11.4 Article segmentation
 
@@ -836,7 +893,9 @@ Every term is in `[0, 1]`, so the score is in `[0, 100]`. The weights live in on
 1. Every metric has a definition, a grain, and a documented limitation.
 2. Metrics that depend on text length are never compared across very different document sizes without a caveat.
 3. `lexical_diversity` is reported but **not** used for ranking (it falls mechanically as texts grow).
-4. A metric computed on `quality_status = 'failed'` text is flagged, never silently included.
+4. A metric computed on a document with `text_available = false` has no article
+   rows in the first place; the document stays visible in coverage, never in
+   text metrics.
 
 ---
 
@@ -844,16 +903,17 @@ Every term is in `[0, 1]`, so the score is in `[0, 100]`. The weights live in on
 
 | Layer | Tool | Version | Role | Why |
 |---|---|---|---|---|
-| Database | PostgreSQL | 18 | Warehouse | Relational, `pg_trgm`, mature |
-| Transform | dbt-core + dbt-postgres | latest | SQL models, tests, docs | Industry standard, examinable |
-| Orchestration | Apache Airflow | 3.x (standalone) | DAG, retries | Already in the stack |
-| Extraction | pdfplumber, pypdfium2 | — | PDF text + rendering | Pure Python, no system deps |
-| OCR | Tesseract | 5.4 (`ara`) | Scanned documents | Free, local, installed |
-| Language | Python | 3.13+ | Ingestion, parsing | Existing codebase |
+| Database | PostgreSQL | 18 | Warehouse | Relational, mature, free |
+| Transform | dbt-core + dbt-postgres | 1.12.8 | SQL models, tests, docs | Industry standard, examinable |
+| Orchestration | Apache Airflow | 3.2.2 (standalone) | DAG, retries | Already in the stack |
+| Language | Python | 3.13 | Ingestion, parsing | Existing codebase |
 | Dataframes | pandas | 3.x | Light transformation | Existing codebase |
 | DB access | SQLAlchemy, psycopg2 | 2.x / 2.9 | Connections | Existing codebase |
 | Dashboard | Streamlit + Plotly | 1.67 / 7.x | Serving | Fast, already used |
 | Containers | Docker Compose | v2.20+ | Local stack | Reproducible |
+
+PDF extraction and OCR are not in the stack. The warehouse starts from
+pre-extracted text and a hand-verified seed; §9.8 explains why.
 
 **Local posture:** the stack runs on one laptop. The dashboard serves a CSV snapshot, so it needs no database credentials and keeps working when the database is stopped.
 
@@ -864,57 +924,44 @@ Every term is in `[0, 1]`, so the score is in `[0, 100]`. The weights live in on
 ```
 Qanun Pulse/
 ├── data/
-│   └── reshaped_laws.json          # current corpus (10 documents)
+│   ├── reshaped_laws.json          # raw corpus (10 documents)
+│   └── seed/                       # citizen-law seed + amendment chain
 ├── ingestion/
 │   ├── ingest.py                   # JSON → laws, articles
+│   ├── ingest_seed.py              # seed JSON/JSONL → raw_* tables
 │   └── Dockerfile
-├── reshaping_data/
-│   └── reshape.py                  # bidi + presentation-form repair (one-off)
+├── dbt/
+│   ├── dbt_project.yml
+│   ├── profiles.yml
+│   ├── models/
+│   │   ├── staging/                # 5 stg_* models
+│   │   ├── intermediate/           # int_law_version (SCD2)
+│   │   └── marts/                  # 2 dims, 1 fact, 1 bridge
+│   └── tests/                      # 6 singular invariant tests
 ├── transform/
 │   ├── arabic_text.py              # character normalisation
 │   ├── split_articles.py           # article segmentation
 │   ├── metrics_structure.py        # structural metrics
 │   ├── metrics_text.py             # readability metrics
 │   ├── metrics_terms.py            # legal-term density
-│   ├── export_dashboard_data.py    # metrics → CSV
-│   ├── io.py                       # DB helpers
+│   ├── export_dashboard_data.py    # marts + metrics → CSV
+│   ├── io.py                       # DB helpers and corpus reader
 │   └── METRICS.md                  # metric definitions
 ├── airflow/
-│   └── dags/qanon_pipeline.py      # the DAG
+│   └── dags/qanon_pipeline.py      # 8-task DAG
 ├── dashboard/
-│   ├── app.py                      # Streamlit (single page today)
-│   └── data/metrics.csv            # serving snapshot
-├── tests/                          # pytest
+│   ├── app.py                      # Streamlit, four tabs
+│   └── data/                       # generated CSV exports (gitignored)
+├── tests/                          # 32 pytest contract tests
 ├── docs/
-│   └── PROJECT_DOCUMENTATION.md    # this file
+│   ├── PROJECT_DOCUMENTATION.md    # this file
+│   ├── TESTING.md                  # test layers and invariants
+│   └── DEV_LOG.md                  # historical development notes
 ├── docker-compose.yaml
 ├── pyproject.toml
+├── uv.lock
 ├── .env.example
 └── README.md
-```
-
-**Target additions:**
-
-```
-├── dbt/
-│   ├── dbt_project.yml
-│   ├── profiles.yml
-│   ├── models/
-│   │   ├── staging/                # stg_documents, stg_articles, stg_quality
-│   │   ├── core/                   # dim_*, fct_article, bridge_*
-│   │   ├── intermediate/           # int_law_version, int_consolidated_article
-│   │   └── marts/                  # mart_*
-│   ├── seeds/                      # amendment_operations.csv, legal_terms.csv
-│   └── tests/                      # singular tests
-├── acquisition/
-│   ├── manifest.csv                # document URLs to fetch
-│   ├── acquire.py
-│   ├── extract.py
-│   └── ocr.py
-└── docs/
-    ├── data_dictionary.md
-    ├── kpi_definitions.md
-    └── runbook.md
 ```
 
 ---
@@ -943,18 +990,21 @@ docker compose up -d --build
 
 Trigger `qanun_pulse_pipeline` and wait for green tasks.
 
-### 16.3 With dbt (target)
+### 16.3 dbt
+
+dbt runs inside the Airflow container, where the connection variables are
+already set:
 
 ```bash
-uv venv .venv-dbt --python 3.12
-.venv-dbt\Scripts\Activate.ps1
-uv pip install dbt-postgres
-
-# in dbt/
-dbt debug
-dbt build
-dbt docs generate && dbt docs serve
+docker compose exec -T airflow /home/airflow/pipeline-venv/bin/dbt build \
+  --project-dir /home/airflow/project/dbt \
+  --profiles-dir /home/airflow/project/dbt
 ```
+
+Use `dbt test --select tag:invariant` for the six business invariants only, and
+`dbt docs generate` if you want the lineage graph. Do not run the host `dbt.exe`:
+it is a different major version and does not see the container's `DBT_*`
+environment.
 
 ### 16.4 Tests
 
@@ -974,52 +1024,55 @@ A clean rebuild must produce identical row counts and identical metric values. T
 
 ---
 
-## 17. Dashboard specification
+## 17. Dashboard (as built)
 
-### 17.1 Page 1 — Corpus overview
+Streamlit app at `dashboard/app.py`, reading four CSV exports of the marts. It
+has no database connection, so it still renders the last export when the
+database is stopped.
 
-**Question:** *What is in the warehouse?*
+| Tab | Question | Data |
+|---|---|---|
+| Coverage | Which documents exist, and which have text? | `marts.dim_document` + article counts |
+| Version timeline | What was in force on date X? | `marts.dim_document_version` |
+| Amendments | Which documents amend or regulate which others? | `marts.bridge_document_relation` |
+| Text metrics | How do documents differ in length, readability and term density? | `metrics_*` + document attributes |
 
-- KPI cards: documents, articles, types, years covered, **documents with usable text**, coverage %.
-- Bar chart: documents per type and per year.
-- Timeline: issue dates.
-- **Coverage warning banner** listing documents excluded from text analytics and why.
+### 17.1 Coverage
 
-### 17.2 Page 2 — Document explorer
+- Four KPI cards: 32 documents, 24 with text, 396 articles, 9 chain documents.
+- Horizontal bar chart of articles per document, coloured by `in_chain`.
+- Table with title source, `text_available` and article count.
+- The eight zero-article documents are shown, not filtered out.
 
-**Question:** *What does this document contain?*
+### 17.2 Version timeline
 
-- Search and filter by type, year, status.
-- Document card: metadata, quality badge, source link.
-- Article table with word counts; click to read.
-- Amendment chain for the selected document.
+- Chain selector (3/2005 or 1316/2005).
+- Window table with `date_status`, `end_status`, dates and `is_current`.
+- An "as of" date input; the app returns the covering version or explains why it
+  cannot: before the first known version, indeterminate (successor undated), or
+  no covering version.
+- Gantt chart of known windows; undated versions are omitted and open windows
+  run to today.
 
-### 17.3 Page 3 — Amendment impact
+### 17.3 Amendments
 
-**Question:** *What changed, and how much?*
+- Counts per relation type: 7 `amends`, 7 `amended_by`, 1 `has_regulation`,
+  1 `regulates`.
+- Table with source, target, `is_derived` and evidence.
 
-- Timeline of the selected chain.
-- Side-by-side before/after for one article.
-- Similarity score and change type.
-- Ranking table of amendments by impact score.
-- Explicit confidence label on every diff.
+### 17.4 Text metrics
 
-### 17.4 Page 4 — Data quality
-
-**Question:** *Can I trust this?*
-
-- Quality matrix: document × check, with pass/fail.
-- Reasons for failure (no text layer, OCR confidence, reversal unresolved, duplicate).
-- OCR confidence distribution.
-- Test results summary (dbt tests passed/failed).
+- Metric selector: words per article, sentence length, long-word ratio,
+  legal-term density, lexical diversity, article count.
+- Bar chart per document, coloured by `doc_type`.
 
 ### 17.5 Design rules
 
-1. Every page answers **one** question, stated at the top.
-2. Every chart has a sentence explaining what it shows.
-3. Every number is traceable to a mart; no ad-hoc SQL in the app.
-4. Empty states explain what to do, not just "no data".
-5. The app connects with a **read-only** database role.
+1. Every number comes from a mart or an exported derivative; no ad-hoc SQL in
+   the app.
+2. Missing data is displayed as missing; the app never fills gaps.
+3. As-of queries refuse to guess when a window is undated.
+4. The dashboard holds no database credentials.
 
 ---
 
@@ -1029,12 +1082,18 @@ A clean rebuild must produce identical row counts and identical metric values. T
 
 | Layer | Tool | Examples |
 |---|---|---|
-| Unit | pytest | reversal detection, article splitting, digit mapping, ordinal mapping |
+| Source contract | pytest | seed counts and natural keys; character normalization; digit, ordinal and article-number mapping; article splitting |
 | Model | dbt | `unique`, `not_null`, `relationships`, `accepted_values` |
-| Business rule | dbt singular tests | one current version per document; no overlapping periods; every fact joins to a dimension |
-| End-to-end | Airflow + dbt | clean rebuild produces identical row counts |
+| Business rule | dbt singular tests | copied dates; contiguous windows; one current version per chain; no dropped seed rows |
+| Rehearsal | manual | a clean rebuild produces identical row counts |
+
+The 32 pytest tests and 35 dbt tests are described in `docs/TESTING.md`.
 
 ### 18.2 Quality checks per document
+
+The original design specified the checks below. Only `has_text` is represented
+in the built warehouse, as `dim_document.text_available`; the rest remain future
+work and are not claimed as implemented.
 
 | Check | Definition | Threshold |
 |---|---|---|
@@ -1048,6 +1107,10 @@ A clean rebuild must produce identical row counts and identical metric values. T
 | `duplicate_of` | same hash or same natural key | must be resolved |
 
 ### 18.3 Quality status
+
+The built warehouse uses a boolean, `text_available`, rather than the three
+statuses below. The principle is the same: a document without text stays in the
+warehouse and is counted.
 
 | Status | Meaning | Downstream treatment |
 |---|---|---|
@@ -1117,25 +1180,23 @@ The database is local, and the dashboard reads the exported CSV snapshot.
 
 ---
 
-## 22. Roadmap
+## 22. Roadmap and status
 
-| Phase | Deliverable | Done when |
+| Phase | Deliverable | Status |
 |---|---|---|
-| **0. Understand** | Lineage drawing, problem statement | You can explain every table and its source |
-| **1. dbt foundation** | `stg_documents`, `stg_articles` | `dbt build` is green; lineage visible in docs |
-| **2. Dimensional model** | `dim_*`, `fct_article` | Every fact joins cleanly; one real query answered from marts |
-| **3. Parsing and quality** | `stg_quality_checks`, pytest suite | Documents rankable by quality; failures explained |
-| **4. Version chain** | Seed, `int_law_version`, `int_article_diff` | Before/after diff visible for the Competition Law chain |
-| **5. Marts and dashboard** | 3 marts, 4 pages | A non-technical person answers three questions unaided |
-| **6. Orchestration and CI** | Updated DAG, GitHub Actions, docs | Clean clone runs end to end with three commands |
+| **0. Understand** | problem statement, lineage | Done |
+| **1. dbt foundation** | staging models | Done |
+| **2. Dimensional model** | `dim_document`, `dim_document_version`, `fct_article` | Done |
+| **3. Parsing and quality** | article splitter, 32 pytest contract tests | Done; no separate quality table |
+| **4. Version chain** | seed, `int_law_version`, SCD2 timeline | Done; article-level diff not built |
+| **5. Marts and dashboard** | 4 marts, 4-tab dashboard | Done |
+| **6. Orchestration and docs** | 8-task DAG, `dbt build` gate, documentation | Done |
+| — | OCR for the 8 scanned chain documents | Not built |
+| — | amendment text diff and impact score | Not built |
 
-### Cut lines if time runs short
-
-| Cut first | Never cut |
-|---|---|
-| Dashboard pages 3–4 | dbt tests |
-| GitHub Actions | The article-level diff |
-| Term-density metrics | The amendment seed |
+The two unbuilt items are deliberate, not overdue. They need text the archive
+does not provide in machine-readable form, and adding them would change data
+acquisition, not just the warehouse. §9.8 records what would unblock each one.
 
 ---
 
@@ -1167,35 +1228,57 @@ The database is local, and the dashboard reads the exported CSV snapshot.
 
 ### 24.1 The elevator pitch (30 seconds)
 
-> Egyptian laws are amended by separate documents and never re-published in consolidated form, so the current text of an article exists only in a lawyer's head. Qanun Pulse is a data warehouse that ingests those documents, repairs the Arabic text that PDF extraction breaks, splits them into articles, and models amendments as operations with effective dates. It reconstructs article-level versions and shows, for the first time in this corpus, exactly what changed and when — with a quality score attached to every claim.
+> Egyptian laws are amended by separate documents and never re-published in
+> consolidated form. Qanun Pulse is a local data warehouse that takes a curated
+> sample of the Manshurat Qanuniya archive, normalises its Arabic text, splits
+> documents into articles, and models the amendment chain as dated version
+> windows and typed relations. It answers what was in force on a date, what text
+> we actually hold, and who changed what — and it says "unknown" when the archive
+> does not say.
 
 ### 24.2 Questions you should expect
 
 **"Why is this a data warehouse and not a scraper?"**
-Because it has layers, a star schema, declared grain, tested transformations, SCD2 history, and a serving layer. A scraper produces files; this produces a queryable, versioned model with lineage.
+Because it has layers, declared grain, tested transformations, SCD2 history and
+a serving layer. A scraper produces files; this produces a queryable, versioned
+model with lineage.
 
 **"Why dbt?"**
-Because the transformation logic is SQL that needs tests, documentation and lineage. dbt gives all three, and `dbt build` makes tests gate publication.
+Because the transformation logic is SQL that needs tests, documentation and
+lineage. dbt gives all three, and `dbt build` makes tests gate publication.
 
 **"Why not store the consolidated text directly?"**
-Because then the history is lost, and history is the product. Storing versions as SCD2 rows lets us answer "what did it say on date X" for any X.
+Because then the history is lost, and history is the product. SCD2 rows answer
+"what was in force on date X" for any X.
 
-**"Why is OCR accuracy acceptable?"**
-It is not acceptable silently. It is measured, stored as confidence, and the operation seed is human-verified. The project's claim is not "perfect text"; it is "honest text with provenance".
+**"Why is the text incomplete?"**
+Eight of the nine chain documents have no usable text. The warehouse records
+them, counts them, and excludes them from text metrics. The claim is not
+"complete corpus"; it is "honest coverage with provenance".
 
 **"What happens when a document has no text?"**
-It stays in the warehouse with `quality_status = 'failed'`, appears in the coverage KPI, and is excluded from text metrics. Nothing disappears silently.
+It stays in `dim_document` with `text_available = false` and zero articles. It
+appears in the coverage KPI; nothing disappears silently.
+
+**"Why is there no article-level diff?"**
+The amending laws are mostly scans, so there is no machine-readable text to
+diff. The chain's dates and edges are known; §9.8 says what would unblock it.
 
 **"What would you do with more time?"**
-Automate operation extraction with a confidence threshold and human review queue; add the full Penal Code and Constitution chains; incremental dbt models; a public API.
+OCR the eight scanned documents, add a verified article-level operation seed,
+then build `int_article_diff` and the impact fact. Incremental dbt models and a
+public API come after that.
 
 ### 24.3 What to demo, in order
 
-1. Corpus overview — show coverage, including the failed documents.
-2. Open the Competition Law — show its six versions on a timeline.
-3. Open Article 11(2) — show before/after with a similarity score.
-4. Data quality page — show why one document failed and how you know.
-5. `dbt docs` — show the lineage graph and the tests.
+1. Coverage tab — 32 documents, 24 with text, 396 articles; point at the eight
+   zero bars.
+2. Version timeline — pick 3/2005, show six windows; set as-of 2016-01-01 and get
+   56/2014.
+3. Version timeline — pick 1316/2005, set a late date, show the "indeterminate"
+   warning for 1120/2024.
+4. Amendments tab — 16 edges, 8 stored and 8 derived.
+5. `dbt test --select tag:invariant` — six invariants, all pass.
 
 ---
 
@@ -1211,4 +1294,6 @@ Automate operation extraction with a confidence threshold and human review queue
 
 ---
 
-*This document describes both the implemented system and the target design. Sections marked "target" or "planned" are not yet built; the status table in §7.4 is the authoritative map.*
+*This document describes the implemented warehouse and the design it came from.
+§9 and §10 describe what is built, §9.8 lists what is deliberately not built,
+and §7.4 is the capability map.*

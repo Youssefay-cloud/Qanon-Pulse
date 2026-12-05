@@ -1,7 +1,7 @@
 [project]
 name = "qanun-pulse"
 version = "0.1.0"
-description = "Add your description here"
+description = "A local data warehouse for Egyptian legislation: versioned laws, articles and amendment relations."
 readme = "README.md"
 authors = [
     { name = "Youssef Ayman", email = "youssefay578@gmail.com" }

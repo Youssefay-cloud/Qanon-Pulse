@@ -1,3 +1,7 @@
+> Historical development notes, kept for project history. They describe earlier
+> stages and are not a description of the current pipeline. Start with the
+> README for how the project works today.
+
 # Docker-compose to intialize the postgreSQL and Pgadmin 
 `docker compose up -d ` Then you can use the pgadmin to interact with the database 
 there is init.sql to create the schema if there isn't one and we took care of data we need to persist using volumes 
