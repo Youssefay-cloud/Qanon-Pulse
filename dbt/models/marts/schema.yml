@@ -2,83 +2,173 @@ version: 2
 
 models:
   - name: dim_document
-    description: One row per document we can read or date (corpus union chain).
+    description: One row per document we can read or date (corpus union chain), 32 rows; catalog-only documents are excluded.
     columns:
       - name: document_sk
+        description: 60-bit md5 surrogate of the natural key, stable across rebuilds.
         data_tests: [unique, not_null]
       - name: document_key
+        description: Natural key, number/year such as 3/2005.
         data_tests: [unique]
-      - name: doc_type
-        data_tests:
-          - accepted_values:
-              values: [law, regulation, unknown]
+      - name: doc_number
+        description: Law or regulation number as published.
+      - name: doc_year
+        description: Year the document was issued.
+      - name: title_ar
+        description: Arabic title, taken from the catalog first and the chain second.
       - name: title_source
+        description: Where the title came from - catalog, chain or missing.
         data_tests:
           - accepted_values:
-              values: [catalog, chain, missing]
+              arguments:
+                values: [catalog, chain, missing]
+      - name: doc_type
+        description: Document class from the chain, else law for catalogued items, else unknown.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [law, regulation, unknown]
+      - name: role
+        description: Position in the amendment chain, such as base or amending document.
+      - name: issued_on
+        description: Publication date from the seed.
+      - name: effective_on
+        description: Date the document took legal effect; null when the archive does not state it.
+      - name: pages
+        description: Page count of the source PDF.
+      - name: text_available
+        description: True when usable text was recovered; false for scans and mirrored layers.
       - name: in_chain
+        description: True for the nine chain documents that carry version windows.
         data_tests: [not_null]
+      - name: source_url
+        description: Provenance URL from the catalog; null when the document is uncatalogued.
 
   - name: dim_document_version
-    description: SCD2 windows; document_sk points to the base document.
+    description: SCD2 windows, one row per version; document_sk points to the base document and version_document_key identifies the version itself.
     columns:
       - name: version_sk
+        description: Surrogate of the version document plus its position in the chain.
         data_tests: [unique, not_null]
       - name: document_sk
+        description: Surrogate of the base document, the key a dashboard filters on.
         data_tests:
           - not_null
           - relationships:
-              to: ref('dim_document')
-              field: document_sk
+              arguments:
+                to: ref('dim_document')
+                field: document_sk
+      - name: base_doc_id
+        description: Seed identifier of the chain owner.
+      - name: base_document_key
+        description: Natural key of the chain owner.
+      - name: version_doc_id
+        description: Seed identifier of the version document itself.
       - name: version_document_key
+        description: Natural key of the version document; what fct_article joins to.
         data_tests: [unique]
+      - name: version_no
+        description: Position in the chain, ordered by effective date then issue date.
       - name: date_status
+        description: known when an effective date exists in the archive, else unknown.
         data_tests:
           - accepted_values:
-              values: [known, unknown]
+              arguments:
+                values: [known, unknown]
       - name: end_status
+        description: known (next date), open (still in force) or unknown (successor undated).
         data_tests:
           - accepted_values:
-              values: [known, open, unknown]
+              arguments:
+                values: [known, open, unknown]
+      - name: valid_from
+        description: Effective date copied from the document, never computed; null when unknown.
+      - name: valid_to
+        description: Next window's start, 9999-12-31 for the open window, null when the successor is undated.
+      - name: is_current
+        description: True for the last version of a chain, even when it cannot be dated.
+      - name: is_amendment
+        description: True for versions after the first in a chain.
 
   - name: fct_article
-    description: One row per article; version_sk is null outside the chain.
+    description: One row per article, 396 rows; version_sk is null outside the chain, which is 374 of them.
     columns:
       - name: article_sk
+        description: Surrogate of the normalised article key.
         data_tests: [unique, not_null]
-      - name: article_key
-        data_tests: [unique]
       - name: document_sk
+        description: Document the article belongs to.
         data_tests:
           - relationships:
-              to: ref('dim_document')
-              field: document_sk
+              arguments:
+                to: ref('dim_document')
+                field: document_sk
       - name: version_sk
+        description: Version window the article belongs to; null for documents outside the chain.
         data_tests:
           - relationships:
-              to: ref('dim_document_version')
-              field: version_sk
+              arguments:
+                to: ref('dim_document_version')
+                field: version_sk
+      - name: article_key
+        description: Natural key, number/year/article.
+        data_tests: [unique]
+      - name: document_key
+        description: Natural key of the parent document.
+      - name: article_number
+        description: Article number as printed in the source.
+      - name: article_number_norm
+        description: Normalised article number used for matching and citation.
       - name: text_source
+        description: pipeline for split output, seed for curated articles that replaced it.
         data_tests:
           - accepted_values:
-              values: [pipeline, seed]
+              arguments:
+                values: [pipeline, seed]
+      - name: text_status
+        description: Seed text quality label; null for pipeline articles.
+      - name: article_text
+        description: Display text carried here so the dashboard reads marts only, never staging.
+      - name: search_text
+        description: Normalised text used by retrieval and the text metrics.
+      - name: source_url
+        description: Provenance URL for seed articles; null for pipeline articles.
+      - name: char_count
+        description: Length of the display text in characters.
+      - name: word_count
+        description: Whitespace-separated word count, zero for empty text.
 
   - name: bridge_document_relation
-    description: Stored edges plus derived inverses, keyed by document_key.
+    description: Stored edges plus derived inverses, 16 rows, keyed by document_key.
     columns:
       - name: relation_sk
+        description: Surrogate of the edge, its direction and its type.
         data_tests: [unique, not_null]
+      - name: source_document_key
+        description: Document the relation starts from.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_document')
+                field: document_key
+      - name: target_document_key
+        description: Document the relation points to.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_document')
+                field: document_key
+      - name: source_doc_id
+        description: Seed identifier of the source document, kept for traceability.
+      - name: target_doc_id
+        description: Seed identifier of the target document, kept for traceability.
       - name: relation_type
+        description: amends and has_regulation are stored; amended_by and regulates are derived.
         data_tests:
           - accepted_values:
-              values: [amends, amended_by, has_regulation, regulates]
-      - name: source_document_key
-        data_tests:
-          - relationships:
-              to: ref('dim_document')
-              field: document_key
-      - name: target_document_key
-        data_tests:
-          - relationships:
-              to: ref('dim_document')
-              field: document_key
+              arguments:
+                values: [amends, amended_by, has_regulation, regulates]
+      - name: evidence
+        description: Source text or page reference for the stored edge.
+      - name: is_derived
+        description: True when dbt generated the inverse edge rather than the seed.

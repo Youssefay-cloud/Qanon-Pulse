@@ -1,0 +1,24 @@
+version: 2
+
+models:
+  - name: int_law_version
+    description: One row per version of each base document, ordered by effective date; undated versions get null windows.
+    columns:
+      - name: base_doc_id
+        description: Document the chain belongs to, even when the version is far downstream.
+      - name: version_doc_id
+        description: Seed identifier of the version document itself.
+      - name: version_no
+        description: Position within the chain, ordered by effective date then issue date.
+      - name: date_status
+        description: known or unknown, derived from effective_on.
+      - name: valid_from
+        description: Effective date of the version; null when unknown, never invented.
+      - name: valid_to
+        description: Next version's effective date, 9999-12-31 when open, null when the successor is undated.
+      - name: end_status
+        description: known, open or unknown; open means still in force.
+      - name: is_current
+        description: True for the last version in the chain.
+      - name: is_amendment
+        description: True for every version after the first.

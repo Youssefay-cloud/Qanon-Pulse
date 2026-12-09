@@ -2,16 +2,120 @@ version: 2
 
 models:
   - name: stg_document_versions
+    description: One row per document version typed from the raw seed; effective_on is the SCD2 anchor.
     columns:
       - name: doc_id
+        description: Stable seed identifier shared by versions and relations.
         data_tests: [unique, not_null]
+      - name: doc_type
+        description: law or regulation, as recorded in the chain seed.
+      - name: doc_number
+        description: Document number as published.
+      - name: doc_year
+        description: Year the document was issued.
+      - name: title_ar
+        description: Arabic title from the seed.
+      - name: role
+        description: Position in the chain, such as base or amending document.
+      - name: issued_on
+        description: Publication date.
+      - name: effective_on
+        description: Date the version took legal effect, not its issue date; null when unknown.
+      - name: pages
+        description: Page count of the source PDF.
+      - name: text_available
+        description: Whether usable article text was recovered for this document.
+      - name: text_source
+        description: Origin of the recovered text, such as OCR or a manual seed.
+      - name: source_note
+        description: Free-text provenance note from the seed.
 
   - name: stg_articles_unified
+    description: Pipeline and seed articles de-duplicated on the normalised article key; the seed wins on overlap.
     columns:
+      - name: law_key
+        description: number/year of the parent document.
       - name: article_key
+        description: number/year/article, the natural key fct_article builds on.
         data_tests: [unique, not_null]
+      - name: law_number
+        description: Law number as published.
+      - name: year
+        description: Year the law was issued.
+      - name: article_number
+        description: Article number as printed in the source.
+      - name: article_number_norm
+        description: Normalised article number used for matching and citation.
+      - name: display_text
+        description: Article text as displayed in the dashboard.
+      - name: search_text
+        description: Text used for retrieval and term metrics.
+      - name: text_source
+        description: pipeline or seed, recording which copy survived de-duplication.
+      - name: source_url
+        description: Provenance URL for seed articles; null for pipeline articles.
+      - name: text_status
+        description: Seed text quality label; null for pipeline articles.
 
   - name: stg_law_catalog
+    description: One row per catalogued law; a title and provenance lookup, not a dimension source.
     columns:
       - name: law_number
+        description: Law number as published, paired with its year.
         data_tests: [not_null]
+      - name: year
+        description: Year the law was issued.
+      - name: title
+        description: Arabic title from the catalog.
+      - name: source_url
+        description: Provenance URL for the catalog entry.
+      - name: source_authority
+        description: Publisher or authority the entry came from.
+      - name: data_status
+        description: Catalog completeness label.
+      - name: consolidation_status
+        description: Whether a consolidated text exists commercially.
+      - name: priority_tier
+        description: Curation priority assigned during collection.
+
+  - name: stg_document_relations
+    description: One row per stored edge; inverse edges are derived downstream in the bridge.
+    columns:
+      - name: source_doc_id
+        description: Seed identifier of the document that amends or regulates.
+      - name: target_doc_id
+        description: Seed identifier of the document being amended or regulated.
+      - name: relation_type
+        description: Stored direction only, amends or has_regulation.
+      - name: evidence
+        description: Text or page reference that justifies the edge.
+
+  - name: stg_seed_articles
+    description: Legal-article records flattened from the seed JSON payload, one row per article.
+    columns:
+      - name: record_id
+        description: Seed record identifier, kept for traceability.
+      - name: record_type
+        description: Seed record type; this model keeps legal_article only.
+      - name: domain
+        description: Legal domain label carried by the seed record.
+      - name: law_number
+        description: Law number as published.
+      - name: year
+        description: Year the law was issued.
+      - name: law_title
+        description: Arabic title recorded with the seed article.
+      - name: article_number
+        description: Article number as printed in the source.
+      - name: article_number_norm
+        description: Normalised article number mirroring transform/article_numbers.py.
+      - name: article_text
+        description: Curated article text from the seed.
+      - name: text_status
+        description: Seed text quality label, such as verified or partial.
+      - name: source_name
+        description: Name of the source the article was curated from.
+      - name: source_url
+        description: URL of the curated source.
+      - name: retrieved_on
+        description: Date the article was retrieved.

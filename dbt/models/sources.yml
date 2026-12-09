@@ -2,10 +2,16 @@ version: 2
 
 sources:
   - name: raw
+    description: Immutable landing tables written by ingestion and the article splitter; never edited in place.
     schema: public
     tables:
       - name: articles_normalized
+        description: Articles produced by transform/split_articles.py, one row per article marker.
       - name: raw_seed_records
+        description: JSON seed records, including curated legal articles and the chain documents.
       - name: raw_law_catalog
+        description: Catalogued law metadata and provenance URLs.
       - name: raw_document_versions
+        description: One row per chain document version, with issue and effective dates.
       - name: raw_document_relations
+        description: Stored amendment and regulation edges, forward direction only.
