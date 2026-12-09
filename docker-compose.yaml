@@ -125,6 +125,16 @@ services:
       db:
         condition: service_healthy
 
+  dbt-docs:
+    image: nginx:alpine
+    container_name: qanonpulse_dbt_docs
+    restart: unless-stopped
+    ports:
+      - "8082:80"
+    volumes:
+      - ./dbt/target:/usr/share/nginx/html:ro
+    profiles: ["docs"]
+
 # Clean, default volumes
 volumes:
   postgres_data:
