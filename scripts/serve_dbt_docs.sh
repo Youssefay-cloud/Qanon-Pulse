@@ -11,6 +11,11 @@ else
   DOCKER=docker
 fi
 
+# Git Bash rewrites /container/paths into C:/Program Files/Git/... before docker
+# sees them. Disable that conversion for the exec below.
+export MSYS_NO_PATHCONV=1
+export MSYS2_ARG_CONV_EXCL="*"
+
 "$DOCKER" compose up -d db airflow
 
 echo "Generating dbt docs (manifest + catalog)..."
